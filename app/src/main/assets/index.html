@@ -1,0 +1,71 @@
+<!doctype html><html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumbre · Monero</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101318;color:#f4f5f7;font:15px system-ui,sans-serif}
+main{max-width:490px;margin:auto;padding:24px 20px}header,.row,.between{display:flex;align-items:center;justify-content:space-between}
+header{margin-bottom:26px}strong{display:flex;align-items:center;gap:10px;font-size:23px;letter-spacing:-1px}
+small,p,footer{color:#abb3bf;font-size:13px;line-height:1.5}header small{border:1px solid #353941;border-radius:30px;padding:5px 12px}
+section{border-radius:24px;background:radial-gradient(ellipse at 50% 0%,#39271f,transparent 72%),#1b1f26;border:1px solid #32353b;padding:21px;text-align:center}
+#status{color:#ffb682;font-size:14px;font-weight:600}h1{font-size:50px;letter-spacing:-2px;margin:12px 0 0;font-variant-numeric:tabular-nums}
+h1 span{font-size:18px;letter-spacing:0;color:#bdc2ca}canvas{width:100%;height:68px;margin:8px 0 16px;display:block}
+.row div{width:33.33%}.row div+div{border-left:1px solid #393e46}b{display:block;font-size:17px;font-weight:600;margin-top:4px}
+label{font-weight:600;display:block;margin:25px 0 10px}textarea,button{font:inherit;width:100%;border-radius:15px}
+textarea{background:#191d23;resize:none;border:1px solid #3c414a;color:white;padding:13px;font:15px/1.4 monospace;overflow-wrap:anywhere}
+textarea:focus{outline:2px solid #ff914d}textarea::placeholder{color:#9ca5b3}p{margin:6px 0 18px}
+button{padding:17px;font-size:17px;color:#271407;background:#ff924c;border:0;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}button.on{background:#ffe1d2}.between{margin:18px 0 15px;font-size:13px;color:#d9dce2}
+footer{border-top:1px solid #30343b;padding-top:13px}#warn{color:#ffc594}
+</style>
+<main><header><strong><svg width="34" height="34" viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#ff924c"/><path d="M18 4C18 12 7 15 9 24Q11 31 18 31Q30 30 27 17L23 21Q24 12 18 4" fill="#211911"/><path d="M18 20Q10 29 19 31Q24 28 18 20" fill="#ff924c"/></svg>Lumbre</strong><small>Monero · XMR</small></header>
+<section><div id="status" role="status">En pausa</div><h1><output id="speed">—</output> <span>H/s</span></h1>
+<canvas aria-label="Velocidad de la sesión"></canvas>
+<div class="row"><div><small>Tiempo</small><b id="timer">00:00</b></div><div><small>Aceptadas</small><b id="yes">0</b></div><div><small>Rechazadas</small><b id="no">0</b></div></div></section>
+<label for="wallet">Dirección de Monero</label>
+<textarea rows="3" id="wallet" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Pegá tu dirección pública de 95 caracteres"></textarea>
+<p>Usá solo tu dirección pública. Nunca ingreses tu frase semilla ni tu clave privada.</p>
+<p id="warn" role="alert"></p><button id="toggle" disabled>Iniciar minería</button>
+<div class="between"><span>MoneroOcean · TLS</span><span>1 hilo · Modo ligero</span></div>
+<footer>Minar consume batería y genera calor. Mantené esta pantalla abierta y detené la minería si el teléfono se calienta. El pool recibe tu dirección. XMRig destina el 1 % del tiempo a sus desarrolladores.</footer></main>
+<script>
+const $=id=>document.getElementById(id),btn=$('toggle'),wallet=$('wallet'),canvas=document.querySelector('canvas')
+let active=false,busy=false,values=[],last=-1
+function draw(){
+ const w=canvas.width=canvas.clientWidth*2,h=canvas.height=136,c=canvas.getContext('2d')
+ c.strokeStyle='#ffffff16';c.setLineDash([5,7])
+ for(let y=12;y<h;y+=39){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke()}
+ c.setLineDash([]);c.strokeStyle='#ff924c';c.lineWidth=4;c.beginPath()
+ const max=Math.max(1,...values)
+ values.forEach((v,i)=>c.lineTo(w*(1-(values.length-1-i)/59),h-9-(h-22)*v/max))
+ c.stroke()
+ if(!values.length){c.fillStyle='#b2b7c0';c.textAlign='center';c.font='24px sans-serif';c.fillText(active?'Esperando mediciones…':'Velocidad de minería',w/2,76)}
+}
+async function call(action){
+ if(window.Android)return JSON.parse(Android.request(action,action==='start'?wallet.value.trim():''))
+ const r=await fetch(location.pathname,{method:'POST',headers:{'X-Lumbre':'1'},body:JSON.stringify({action,wallet:action==='start'?wallet.value.trim():''}),keepalive:true})
+ if(!r.ok)throw Error()
+ return r.json()
+}
+async function update(action){
+ if(busy)return
+ busy=true
+ try{
+ const d=await call(action)
+ if(d.active&&!active){values=[];last=-1}
+ active=d.active;wallet.disabled=active
+ $('status').textContent=d.message;$('speed').textContent=d.speed===null?'—':d.speed.toLocaleString('es-AR')
+ $('yes').textContent=d.accepted;$('no').textContent=d.rejected
+ $('timer').textContent=[Math.floor(d.seconds/60),d.seconds%60].map(n=>String(n).padStart(2,'0')).join(':')
+ if(active&&d.speed!==null&&last!==d.seconds){last=d.seconds;values.push(d.speed);values=values.slice(-60)}
+ btn.textContent=active?'Detener minería':'Iniciar minería';btn.classList.toggle('on',active);btn.disabled=false
+ draw()
+ }catch(e){$('status').textContent='Sin conexión con el motor';btn.disabled=!active}
+ finally{busy=false}
+}
+btn.onclick=()=>{
+ if(!active&&!/^[48][1-9A-HJ-NP-Za-km-z]{94}$/.test(wallet.value.trim())){$('warn').textContent='Revisá la dirección. Debe empezar con 4 u 8 y tener 95 caracteres.';wallet.focus();return}
+ $('warn').textContent='';update(active?'stop':'start')
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)call('stop').catch(()=>{});else update('state')})
+setInterval(()=>{if(!document.hidden)update('state')},1500);update('state');draw()
+</script></html>
