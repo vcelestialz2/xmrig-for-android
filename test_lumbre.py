@@ -77,6 +77,27 @@ class Tests(unittest.TestCase):
         self.assertIn('config', result.stdout)
         self.assertIn('OK',result.stdout)
 
+@unittest.skipUnless(shutil.which('bash') and shutil.which('sed'), 'Requiere Bash y sed')
+class AndroidBuildTests(unittest.TestCase):
+    def test_android_build_flags(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as temp:
+            cmake = Path(temp, 'CMakeLists.txt')
+            cmake.write_text('if (XMRIG_OS_ANDROID)\n    set(EXTRA_LIBS pthread rt dl log)\n'
+                             'elseif (XMRIG_OS_LINUX)\n    set(EXTRA_LIBS pthread rt dl)\nendif()\n')
+            make = Path(temp, 'Makefile')
+            make.write_text('CC=$(CROSS_COMPILE)aarch64-linux-android26-clang\n'
+                            'CPPFLAGS=-DNDEBUG -D__ANDROID_API__=26 -fPIC\n')
+            subprocess.run(['bash', '-ec', 'source ./android-build.sh; '
+                            'fix_xmrig_android "$1"; fix_openssl_android "$1"', 'test', temp],
+                           check=True)
+            self.assertIn('set(EXTRA_LIBS dl log)', cmake.read_text())
+            self.assertIn('set(EXTRA_LIBS pthread rt dl)', cmake.read_text())
+            self.assertNotIn('-D__ANDROID_API__', make.read_text())
+            self.assertIn('android26-clang', make.read_text())
+            self.assertIn('-fPIC', make.read_text())
+
+
 class PanelTests(unittest.TestCase):
     def setUp(self):
         with patch('http.server.HTTPServer') as server, patch('shutil.which', return_value=None), \

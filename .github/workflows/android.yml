@@ -19,6 +19,7 @@ jobs:
           python package.py
           python test_lumbre.py -v
           node test_panel.js
+          bash -n android-build.sh
           bash -n native.sh
           bash -n termux.sh
       - name: Setup Android SDK

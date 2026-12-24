@@ -6,7 +6,7 @@ SOURCES = ('__main__.py', 'app/src/main/python/minero.py', 'app/src/main/assets/
 PROJECT = (*SOURCES, '.github/workflows/android.yml', '.gitignore', 'README.md',
            'app/build.gradle', 'app/src/main/AndroidManifest.xml',
            'app/src/main/java/ar/lumbre/MainActivity.java', 'settings.gradle',
-           'native.sh', 'termux.sh', 'package.py', 'test_lumbre.py', 'test_panel.js', 'Lumbre.pyz')
+           'android-build.sh', 'native.sh', 'termux.sh', 'package.py', 'test_lumbre.py', 'test_panel.js', 'Lumbre.pyz')
 
 
 def build(name, files, destination):
