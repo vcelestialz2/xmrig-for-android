@@ -29,7 +29,7 @@ footer{border-top:1px solid #30343b;padding-top:13px}#warn{color:#ffc594}
 <footer>Minar consume batería y genera calor. Mantené esta pantalla abierta y detené la minería si el teléfono se calienta. El pool recibe tu dirección. XMRig destina el 1 % del tiempo a sus desarrolladores.</footer></main>
 <script>
 const $=id=>document.getElementById(id),btn=$('toggle'),wallet=$('wallet'),canvas=document.querySelector('canvas')
-let active=false,busy=false,values=[],last=-1
+let active=false,busy=false,pending=null,values=[],last=-1
 function draw(){
  const w=canvas.width=canvas.clientWidth*2,h=canvas.height=136,c=canvas.getContext('2d')
  c.strokeStyle='#ffffff16';c.setLineDash([5,7])
@@ -47,7 +47,11 @@ async function call(action){
  return r.json()
 }
 async function update(action){
- if(busy)return
+ if(busy){
+   if(action!=='state' && pending!=='stop')pending=action
+   return
+ }
+ if(action==='start' && document.hidden)return
  busy=true
  try{
  const d=await call(action)
@@ -60,12 +64,20 @@ async function update(action){
  btn.textContent=active?'Detener minería':'Iniciar minería';btn.classList.toggle('on',active);btn.disabled=false
  draw()
  }catch(e){$('status').textContent='Sin conexión con el motor';btn.disabled=!active}
- finally{busy=false}
+ finally{
+   busy=false
+   if(pending){const next=pending;pending=null;update(next)}
+ }
 }
 btn.onclick=()=>{
  if(!active&&!/^[48][1-9A-HJ-NP-Za-km-z]{94}$/.test(wallet.value.trim())){$('warn').textContent='Revisá la dirección. Debe empezar con 4 u 8 y tener 95 caracteres.';wallet.focus();return}
  $('warn').textContent='';update(active?'stop':'start')
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)call('stop').catch(()=>{});else update('state')})
+function pause(){
+ if(busy)call('stop').catch(()=>{})
+ update('stop')
+}
+window.addEventListener('pagehide',pause)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else update('state')})
 setInterval(()=>{if(!document.hidden)update('state')},1500);update('state');draw()
 </script></html>

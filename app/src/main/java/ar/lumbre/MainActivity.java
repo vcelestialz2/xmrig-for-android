@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(this,"Android");
+        web.setFitsSystemWindows(true);
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
     }
@@ -72,6 +73,9 @@ public class MainActivity extends Activity {
         super.onPause();
     }
     @Override protected void onDestroy() {
+        web.removeJavascriptInterface("Android");
+        if (web.getParent() instanceof android.view.ViewGroup)
+            ((android.view.ViewGroup) web.getParent()).removeView(web);
         web.destroy();
         super.onDestroy();
     }

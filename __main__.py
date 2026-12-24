@@ -1,22 +1,27 @@
 import http.server, json, os, secrets, shutil, subprocess, threading, time, webbrowser
-import pkgutil
+from zipfile import ZipFile
 from minero import Session
 
 def launch(args):
     child = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, text=True, errors='replace')
     def lines():
-        with child.stdout:
-            yield from child.stdout
-        child.wait()
+        try:
+            with child.stdout:
+                yield from child.stdout
+        finally:
+            child.wait()
     return child, lines()
 
 session = Session(launch)
 token = secrets.token_urlsafe(24)
 last = time.monotonic()
-html = pkgutil.get_data('minero','index.html')
+with ZipFile(__loader__.archive) as archive:
+    html = archive.read('index.html')
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    timeout = 3
+
     def log_message(self, *args):
         pass
 
@@ -38,16 +43,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
         global last
         if self.path != '/'+token or self.headers.get('Origin') != origin or self.headers.get('X-Lumbre') != '1':
             return self.send_error(403)
-        length = int(self.headers.get('Content-Length','0'))
-        if not 0 < length < 512:
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length < 512:
+                return self.send_error(400)
+            data = json.loads(self.rfile.read(length))
+        except (ValueError, RecursionError):
             return self.send_error(400)
-        data = json.loads(self.rfile.read(length))
+        if not isinstance(data, dict) or data.get('action') not in ('start', 'stop', 'state'):
+            return self.send_error(400)
+        if data['action'] == 'start' and not isinstance(data.get('wallet'), str):
+            return self.send_error(400)
         last = time.monotonic()
         if data['action'] == 'start':
             session.start('xmrig', data['wallet'])
         elif data['action'] == 'stop':
             session.stop()
         self.reply('application/json', session.snapshot().encode())
+
+def watchdog(done):
+    while not done.wait(1):
+        with session.lock:
+            if time.monotonic() - last >= 12:
+                session.stop('Pausa por inactividad')
 
 with http.server.HTTPServer(('127.0.0.1',0),Handler) as server:
     origin = 'http://127.0.0.1:'+str(server.server_port)
@@ -57,13 +75,12 @@ with http.server.HTTPServer(('127.0.0.1',0),Handler) as server:
         subprocess.run(['termux-open-url',url])
     elif os.getenv('DISPLAY'):
         webbrowser.open(url)
-    server.timeout = 1
+    done = threading.Event()
+    threading.Thread(target=watchdog, args=(done,), daemon=True).start()
     try:
-        while True:
-            server.handle_request()
-            if time.monotonic()-last > 12:
-                session.stop('Pausa por inactividad')
+        server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        done.set()
         session.stop()

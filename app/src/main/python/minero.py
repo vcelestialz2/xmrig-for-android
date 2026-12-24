@@ -56,11 +56,13 @@ class Session:
     def parse(self, line):
         line = line.lower()
         stats = re.search(r'(?:accepted|rejected)\s+\((\d+)/(\d+)\)', line)
-        speed = re.search(r'speed 10s/60s/15m\s+([\d.]+|n/a)', line)
+        speed = re.search(r'speed 10s/60s/15m\s+(\d+(?:\.\d+)?|n/a)(?=\s|$)', line)
         if stats:
             self.data.update(accepted=int(stats[1]), rejected=int(stats[2]))
         if speed:
             self.data['speed'] = None if speed[1] == 'n/a' else float(speed[1])
+            if self.data['speed']:
+                self.data['message'] = 'Minando'
         if 'new job' in line or ' ready ' in line or stats:
             self.data['message'] = 'Minando' if 'new job' not in line or self.data['speed'] else 'Trabajo recibido'
         if any(x in line for x in ('error', 'failed', 'refused', 'timeout', 'invalid', 'no active pools')):
@@ -87,7 +89,13 @@ def android_launch(args):
     class Child:
         def kill(self):
             process.destroyForcibly()
-    return Child(), (str(line) for line in iter(reader.readLine, None))
+    def lines():
+        try:
+            for line in iter(reader.readLine, None):
+                yield str(line)
+        finally:
+            reader.close()
+    return Child(), lines()
 
 mobile = Session(android_launch)
 def request(action, binary, wallet):
